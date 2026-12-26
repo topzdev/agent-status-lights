@@ -22,7 +22,7 @@ Waiting, Completed, Stopped and All done. Each has its own colour and sound, set
 ## Use it
 
     pythonw t3_light.py         start it (a startup shortcut does this)
-    pythonw t3_light.py open    open the Status Lights app: colours, sounds, behaviour
+    pythonw t3_light.py open    open the Agent Status Lights app: colours, sounds, behaviour
     python  t3_light.py demo    show and play every status once
     python  t3_light.py test    self-check
 
@@ -47,7 +47,7 @@ and the top of `design_voices.py` covers the invented JARVIS voices. Without it,
 |---|---|
 | `t3_light.py` | Watches the apps, works out the status, drives the lights |
 | `settings.py` | Settings, sounds, spoken task names and the app's small web server |
-| `app.html` | The Status Lights app |
+| `app.html` | The Agent Status Lights app |
 | `fans.py`, `openrgb.py` | The Lian Li and OpenRGB lights |
 | `packs/` | The sound packs: 15 `.wav` files and a `pack.json` each |
 | `make_voices.py`, `design_voices.py` | Make the spoken packs |

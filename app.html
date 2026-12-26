@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Status Lights</title>
+<title>Agent Status Lights</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect y='4' width='16' height='8' rx='2' fill='%23181a1b'/><path d='M2 6h3v4H2z' fill='%23ff1478'/><path d='M6.500 6h3v4h-3z' fill='%23ffaa00'/><path d='M11 6h3v4h-3z' fill='%2300d84a'/></svg>">
 <style>
 :root {
@@ -116,7 +116,7 @@ dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 18px; }
 <body>
 <div id="strip" aria-hidden="true"></div>
 <aside>
-  <b>Status Lights</b>
+  <b>Agent Status Lights</b>
   <nav aria-label="Sections">
     <button data-view="statuses" aria-current="page">Statuses</button>
     <button data-view="sounds">Sounds</button>
@@ -389,8 +389,8 @@ function text(el, value) {
 function render(force) {
   const waiting = edits.length + sending.length;
   text($("saved"), failed ? "Not saved yet" : waiting ? "Saving…" : everSaved ? "Saved" : "");
-  const problem = !reachable ? "Can't reach the Status Lights helper. " + (waiting ? "Your changes are kept in this window and saved when it's back. " : "")
-      + "If this doesn't go away, open Status Lights again to restart it."
+  const problem = !reachable ? "Can't reach the Agent Status Lights helper. " + (waiting ? "Your changes are kept in this window and saved when it's back. " : "")
+      + "If this doesn't go away, open Agent Status Lights again to restart it."
     : failed ? "Your last change isn't saved yet. Trying again…" : notice;
   text($("banner").firstChild, problem);
   $("banner").hidden = !problem;
