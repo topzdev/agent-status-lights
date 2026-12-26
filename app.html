@@ -77,9 +77,10 @@ select, input[type=time] { background: var(--raised); border: 1px solid var(--li
 #sound-hint { padding-top: 10px; }
 #sound-hint:empty { display: none; }
 #packs li { grid-template-columns: 1fr auto 60px; }
+#packs .voices { display: flex; align-items: center; gap: 10px; }
 #packs label { display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; align-items: center; padding-left: 12px; cursor: pointer; }
 #packs small { grid-column: 2; }
-#packs li:has(:checked) { background: linear-gradient(var(--ink), var(--ink)) left / 3px 100% no-repeat; }
+#packs li:has(input:checked) { background: linear-gradient(var(--ink), var(--ink)) left / 3px 100% no-repeat; }
 
 .health.bad { color: var(--bad); }
 .health[title] { width: fit-content; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
@@ -367,12 +368,32 @@ function build() {
 
 function buildPacks() {
   const groups = Object.groupBy(Object.entries(state.packs), ([, pack]) => pack.group || "Other");
-  $("packs").replaceChildren(...Object.entries(groups).flatMap(([group, packs]) => [h("h2", {}, group), h("ul", { className: "rows" }, ...packs.map(([id, pack]) =>
-    h("li", {},
-      h("label", {}, h("input", { type: "radio", name: "pack", value: id, onchange: () => scoped().forEach(app => set(`apps.${app}.pack`, id)) }),
-        packName(id), h("small", {}, pack.about ?? "")),
-      h("span", { className: "soft" }),
-      h("button", { type: "button", className: "button", ariaLabel: `Play ${packName(id)}`, onclick: () => test($("hear").value, id, false) }, "Play"))))]));
+  $("packs").replaceChildren(...Object.entries(groups).flatMap(([group, packs]) => {
+    const families = Object.groupBy(packs, ([id, pack]) => pack.family ?? id);  // a family is one row
+    return [h("h2", {}, group), h("ul", { className: "rows" }, ...Object.values(families).map(packRow))];
+  }));
+}
+function packRow(members) {
+  const [[first, { family }]] = members, name = family ?? packName(first);
+  const radio = h("input", { type: "radio", name: "pack", value: first, onchange: () => scoped().forEach(app => set(`apps.${app}.pack`, radio.value)) });
+  const about = h("small", {}, state.packs[first].about);
+  const label = h("label", {}, radio, name, about);
+  let cell = label;
+  if (family) {
+    const voices = h("select", { ariaLabel: `${family} voice` }, ...members.map(([id, pack]) => h("option", { value: id }, pack.voice)));
+    if (state.packs.jarvis_daniel?.family === family) voices.value = "jarvis_daniel";
+    voices.onchange = () => {
+      const selected = radio.checked;
+      radio.value = voices.value;
+      if (selected) radio.onchange(); else render();
+    };
+    radio.value = voices.value;
+    cell = h("div", { className: "voices" }, label, voices);
+  }
+  return h("li", {},
+    cell,
+    h("span", { className: "soft" }),
+    h("button", { type: "button", className: "button", ariaLabel: `Play ${name}`, onclick: () => test($("hear").value, radio.value, false) }, "Play"));
 }
 function scoped() {
   const app = document.querySelector("[name=scope]:checked").value;
@@ -428,9 +449,15 @@ function render(force) {
     !draft.volume && "The volume is 0, so nothing will play.",
   ].filter(Boolean).join(" "));
   for (const pick of document.querySelectorAll("[name=pack]")) {
-    const users = using(pick.value);
+    const row = pick.closest("li"), voices = row.querySelector("select"), family = state.packs[pick.value]?.family;
+    if (voices) {  // follow the settings when they agree on one voice, else keep what was picked here
+      const [shared, more] = new Set([...current].filter(id => state.packs[id]?.family === family));
+      if (shared && !more) voices.value = pick.value = shared;
+      text(row.querySelector("small"), state.packs[pick.value].about);
+    }
+    const users = family ? apps.filter(app => state.packs[draft.apps[app].pack]?.family === family) : using(pick.value);
     pick.checked = current.size === 1 && current.has(pick.value);
-    text(pick.closest("li").children[1], users.length === apps.length ? "All apps" : users.map(app => APPS[app] ?? app).join(", "));
+    text(row.children[1], users.length === apps.length ? "All apps" : users.map(app => APPS[app] ?? app).join(", "));
   }
 
   for (const id of Object.keys(draft.lights)) {

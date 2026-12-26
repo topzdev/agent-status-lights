@@ -54,7 +54,10 @@ def packs():
     for file in sorted(PACKS.glob("*/pack.json")):
         try:
             about = json.loads(file.read_text(encoding="utf8"))
-            found[file.parent.name] = {key: str(about[key]) for key in ("name", "group", "about")}
+            pack = found[file.parent.name] = {key: str(about[key]) for key in ("name", "group", "about")}
+            kind, _, voice = file.parent.name.partition("_")
+            if kind == "jarvis":  # the app shows these as one line with a list of voices
+                pack.update(family="JARVIS", voice=voice.title() or "Original")
         except (OSError, ValueError, KeyError, TypeError) as error:
             logging.warning("sound pack %s skipped: %s", file.parent.name, error)
     return found
@@ -289,6 +292,11 @@ def test():
     current = check({"quiet": {"on": True, "from": "09:00", "to": "17:00"}})
     assert [quiet(t) for t in ("08:59", "09:00", "17:00")] == [False, True, False]
     current = kept
+    found = packs()
+    assert {i: p["voice"] for i, p in found.items() if p.get("family") == "JARVIS"} == {
+        f"jarvis_{v}".rstrip("_"): v.title() or "Original"
+        for v in ("", "assistant", "butler", "daniel", "fable", "george", "lewis", "valet")}
+    assert "voice" not in found["droid"] and check({"apps": {"t3": {"pack": "jarvis_george"}}})["apps"]["t3"]["pack"] == "jarvis_george"
     for title, want in (("Fix `login_page` in **src/app.ts**", "Fix login page in src app.ts"), ("See https://a.b/c?d now", "See a link now"),
                         ("New thread", ""), ("***", ""), ("", ""), ("Step 1: bag, shop & 50%", "Step 1: bag, shop & 50%"),
                         ("word " * 40, ("word " * 16).strip())):

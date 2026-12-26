@@ -55,6 +55,8 @@ and the top of `design_voices.py` covers the invented JARVIS voices. Without it,
 
 ## Voices
 
+The JARVIS packs share one line in the app, with a list to choose the voice (Daniel unless you pick another).
+
 Every sound was made on this PC. No film audio was used and no actor was copied. The voices come from Piper, Kokoro and Qwen3-TTS.
 The Ultron, Baymax, GLaDOS, Optimus Prime and RoboCop packs use Piper voices with non-commercial licences, and the character names are
 trademarks of their owners, so check both before sharing this publicly.
