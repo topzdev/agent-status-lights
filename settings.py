@@ -164,7 +164,7 @@ def seconds(sound):
 
 
 def play(pack, status, task=""):
-    global newest
+    global newest, pending
     sound, volume = PACKS / pack / f"{status}.wav", current["volume"]
     if not volume or not sound.exists():
         return
@@ -177,7 +177,11 @@ def play(pack, status, task=""):
                 gain = (volume / 100) ** 2  # sounds more even than a straight line
                 out.writeframes(array("h", (int(x * gain) for x in array("h", src.readframes(src.getnframes())))).tobytes())
         sound = copy
-    newest = turn = object()
+    waiting, order = pending, list(STATUSES)
+    if waiting and not waiting[1].locked() and order.index(waiting[0]) < order.index(status):
+        return  # something more important is still being put into words, and must not be lost to this
+    newest, pending = object(), None
+    turn = newest
     about = packs().get(pack, {})
     if (task := speakable(task)) and about.get("group") != "Sounds" and VOICE.exists():
         claim = threading.Lock()  # whoever takes it first, the voice or the timer, is the one that plays
@@ -188,11 +192,13 @@ def play(pack, status, task=""):
 
         late = threading.Timer(PATIENCE, plain)  # started here, so a slow sentence ahead in the queue counts too
         late.start()
+        pending = status, claim
         to_say.put((turn, pack, status, task, sound, claim, plain, late))  # the voice says it all, so the sound waits
     else:
         ring(sound)
 
 
+pending = None           # (status, claim) of the latest announcement that waits for the voice
 newest = None            # marks the latest sound, so a task name never talks over a newer one
 to_say = queue.Queue()
 PATIENCE = 6             # seconds to wait for the voice before playing the plain sound instead

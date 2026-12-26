@@ -548,7 +548,7 @@ def live():
             if used != (used := pack):
                 models.clear()  # one voice in memory at a time
             whole = not job["tail"] and not PACKS[pack]["voice"].startswith("take/")
-            text = sentence(job["task"], job["status"], pack) if whole else job["task"] + ("," if job["tail"] else "")
+            text = sentence(job["task"], job["status"], pack) if whole else job["task"].rstrip(" .,:;!?") + ("," if job["tail"] else "")
             x = dress(PACKS[pack].get("live", PACKS[pack]), *speak(pack, text, models))
             if job["tail"]:
                 x = np.concatenate([x, np.zeros(int(.05 * RATE)), read(job["tail"])[0]])
