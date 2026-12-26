@@ -302,6 +302,8 @@ async function poll() {
   try { answer = await api("state"); } catch {}
   reachable = !!answer;
   if (answer) {
+    // a window left open keeps running its old page, so load the new one
+    if (state && answer.page !== state.page && !edits.length && !saving) return location.reload();
     const first = !state, packsChanged = JSON.stringify(state?.packs) !== JSON.stringify(answer.packs);
     state = answer;
     if (first || (started === epoch && !saving)) saved = answer.config;  // else this answer may be older than the last save

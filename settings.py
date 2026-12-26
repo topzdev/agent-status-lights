@@ -240,7 +240,7 @@ def serve(flash):
             elif self.path == "/":
                 self.reply(200, (HERE / "app.html").read_bytes(), "text/html")
             elif self.path == "/api/state":
-                self.reply(200, {"config": current, "defaults": DEFAULT, "packs": packs(), "health": health, "recent": list(recent),
+                self.reply(200, {"config": current, "defaults": DEFAULT, "packs": packs(), "health": health, "recent": list(recent), "page": (HERE / "app.html").stat().st_mtime,
                                  "statuses": {k: {"label": label, "about": about} for k, (label, _, about) in STATUSES.items()}})
             else:
                 self.reply(404, {"error": "not found"})
