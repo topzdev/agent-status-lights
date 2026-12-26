@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from settings import TAILS, sentence, tail
+
 TOOLS = Path(os.environ.get("VOICE_TOOLS", Path(__file__).parent / "voice"))
 OUT = Path(__file__).parent / "packs"
 RATE = 44100
@@ -376,6 +378,16 @@ for who, about in (("butler", "Invented voice: warm, low and unhurried"), ("assi
     PACKS[f"jarvis_{who}"] = {**PACKS["jarvis_george"], "name": f"JARVIS ({who.title()})", "about": about, "voice": f"take/{who}"}
 PACKS["jarvis_valet"]["fx"] += ",atempo=1.08"  # he takes his time
 
+# The other spoken packs use a voice invented for each (described in design_voices.py). The description gives the depth, so the
+# pitch shifts that deepened the Piper voices are left out. A take can't say new words, so "live" keeps the Piper recipe above
+# for reading task names.
+for who in [who for who in PACKS if not who.startswith("jarvis")]:
+    PACKS[who] = {**PACKS[who], "voice": f"take/{who}", "live": PACKS[who],
+                  "fx": re.sub(r"rubberband=pitch=[\d.]+,", "", PACKS[who]["fx"]),
+                  "breathy": who == "baymax",  # this take has long breaths around its words
+                  # "Is finished.", recorded with the lines, to go after a task's name
+                  "tails": {s: f"{tail(s, who)[0].upper()}{tail(s, who)[1:]}." for s in TAILS}}
+
 
 def cut(take, rate, lines):
     """Cuts one long recording into its lines: finds each line's words, then cuts in the quietest spot between two lines."""
@@ -396,7 +408,9 @@ def cut(take, rate, lines):
     for n in range(len(lines) - 1):
         start, end = (int(t * RATE) for t in (found[n][-1].start, found[n + 1][0].end))
         level = np.convolve(sound[start:end] ** 2, np.ones(int(.12 * RATE)), "same")
-        edges.append(start + int(level.argmin()))
+        quiet = np.flatnonzero(level <= max(level.min() * 4, level.max() * .002))
+        pause = max(np.split(quiet, np.flatnonzero(np.diff(quiet) > 1) + 1), key=len)  # the longest one, not a gap inside a line
+        edges.append(start + int(pause[len(pause) // 2]))
     return [sound[a:b] for a, b in zip(edges, edges[1:] + [len(sound)])]
 
 
@@ -437,6 +451,13 @@ def trim(x, rate=RATE):
     return x[max(0, loud[0] - int(.01 * rate)):loud[-1] + int(.04 * rate)]
 
 
+def tighten(x):
+    """Cuts the breathing before and after the words, which trim() keeps: judges by loudness over 20 ms, not by single peaks."""
+    loudness = np.sqrt(np.convolve(x ** 2, np.ones(RATE // 50) / (RATE // 50), "same"))
+    loud = np.flatnonzero(loudness > .1 * loudness.max())
+    return x[max(0, loud[0] - int(.08 * RATE)):loud[-1] + int(.12 * RATE)]
+
+
 def level(x):
     """Same loudness for every file. Measured again after limiting, because limiting makes it quieter."""
     x = x / np.abs(x).max() * .5
@@ -458,7 +479,7 @@ def level(x):
 
 def speak(pack, line, models):
     """The plain voice saying `line`: (samples, rate). Loaded voices are kept in `models`."""
-    p = PACKS[pack]
+    p = PACKS[pack].get("live", PACKS[pack])
     model, _, speaker = p["voice"].partition("/")
     if model == "take":  # those recordings can't say anything new, so the nearest British voice does
         model, speaker = "kokoro", "bm_george"
@@ -484,6 +505,8 @@ def dress(p, raw, rate):
     if "notes" in p:
         x = sing(x, p["notes"])
     x = trim(ffmpeg(x, p["fx"])[0])
+    if p.get("breathy"):
+        x = tighten(x)
     if p.get("chirp"):
         x = np.concatenate([chirp() * np.abs(x).max(), x])
     return level(x)
@@ -495,26 +518,42 @@ def write(file, x):
         out.writeframes((x * 32767).astype("<i2").tobytes())
 
 
-def make(pack, status, raw, rate):
-    x = dress(PACKS[pack], raw, rate)
+def make(pack, status, raw, rate, p=None):
+    p, longest = p or PACKS[pack], LONGEST.get(status, 3)
+    x = dress(p, raw, rate)
+    if "tails" in p and len(x) / RATE > longest:  # a take can't be asked to talk faster, so hurry it up after
+        x = dress({**p, "fx": f"{p['fx']},atempo={min(len(x) / RATE / longest * 1.03, 1.5):.3f}"}, raw, rate)
     write(OUT / pack / f"{status}.wav", x)
     seconds = len(x) / RATE
-    return f"{pack}/{status} is {seconds:.2f}s, too long" if seconds > LONGEST.get(status, 3) else None
+    return f"{pack}/{status} is {seconds:.2f}s, too long" if seconds > longest else None
+
+
+def read(file):
+    """A wav as float samples, and its rate."""
+    with wave.open(str(file)) as f:
+        return np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768, f.getframerate()
 
 
 def live():
-    """For the helper: each line in is {pack, text, gain, file}; answers "ok", "no voice" or the error once the file is written."""
+    """For the helper: each line in is {pack, status, task, tail, gain, file}. Writes the file and answers "ok" (the whole
+    sentence), "after" (only the name, to follow the pack's sound), "no voice" or the error."""
     models, used = {}, None
     for line in sys.stdin:
         try:
             job = json.loads(line)
-            if job["pack"] not in PACKS:
+            pack = job["pack"]
+            if pack not in PACKS:
                 print("no voice", flush=True)
                 continue
-            if used != (used := job["pack"]):
+            if used != (used := pack):
                 models.clear()  # one voice in memory at a time
-            write(job["file"], dress({**PACKS[used], "chirp": False}, *speak(used, job["text"], models)) * job["gain"])
-            print("ok", flush=True)
+            whole = not job["tail"] and not PACKS[pack]["voice"].startswith("take/")
+            text = sentence(job["task"], job["status"], pack) if whole else job["task"] + ("," if job["tail"] else "")
+            x = dress(PACKS[pack].get("live", PACKS[pack]), *speak(pack, text, models))
+            if job["tail"]:
+                x = np.concatenate([x, np.zeros(int(.05 * RATE)), read(job["tail"])[0]])
+            write(job["file"], x * job["gain"])
+            print("ok" if whole or job["tail"] else "after", flush=True)
         except Exception as error:
             print(f"{type(error).__name__}: {error}".replace("\n", " "), flush=True)
 
@@ -533,9 +572,10 @@ def main(ids):
             (OUT / id / "pack.json").write_text(json.dumps({k: p[k] for k in ("name", "group", "about")}), "utf8")
             model, _, speaker = p["voice"].partition("/")
             if model == "take":
-                with wave.open(str(TOOLS / "takes" / f"{speaker}.wav")) as f:
-                    rate, take = f.getframerate(), np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
-                jobs += [pool.submit(make, id, status, raw, RATE) for status, raw in zip(p["lines"], cut(take, rate, p["lines"].values()))]
+                names = [*p["lines"], *(f"tail_{s}" for s in p.get("tails", {}))]
+                parts = cut(*read(TOOLS / "takes" / f"{speaker}.wav"), [*p["lines"].values(), *p.get("tails", {}).values()])
+                for status, raw in zip(names, parts):  # a tail goes mid-sentence, so it never starts with a chirp
+                    jobs.append(pool.submit(make, id, status, raw, RATE, {**p, "chirp": False} if status.startswith("tail_") else None))
                 continue
             for status, line in p["lines"].items():
                 jobs.append(pool.submit(make, id, status, *speak(id, line, models)))

@@ -1,8 +1,9 @@
-"""Invents voices from a written description with Qwen3-TTS VoiceDesign (Apache 2.0) and reads all of JARVIS's lines in each.
+"""Invents voices from a written description with Qwen3-TTS VoiceDesign (Apache 2.0) and reads one pack's lines in each.
 
 Each voice reads every line in one go, so it stays the same person throughout; make_voices.py then cuts the take into lines:
     <TOOLS>/qwen/Scripts/python design_voices.py butler        writes <TOOLS>/takes/butler.wav
     <TOOLS>/venv/Scripts/python make_voices.py jarvis_butler
+A voice named after a pack (hal) is that pack's voice: make_voices.py hal
 
 To build the tool folder again (4.5 GB model, needs an NVIDIA card with NEED GB of its memory free):
     uv venv --python 3.12 <TOOLS>/qwen
@@ -23,7 +24,26 @@ VOICES = {
                  "polite and efficient, light received pronunciation, subtle wit, slightly quick pace. Clean studio recording.",
     "valet": "An elderly, distinguished British gentleman with a deep, velvety, slightly husky voice. Formal and kind, "
              "gently amused, slow and measured, impeccable received pronunciation. Close, clean studio recording.",
+    "friday": "A lively American woman in her twenties with a bright, clear mid-range voice. Quick, friendly and upbeat, a capable helper. Clean studio recording.",
+    "hal": "A gentle American man with a quiet, smooth, soft voice. Extremely slow, flat and serene, unsettlingly polite. Clean studio recording.",
+    "tars": "A dry American man in his forties with a plain mid-low voice. Completely deadpan, matter of fact, never excited. Clean studio recording.",
+    "samantha": "A warm American woman in her thirties with a soft, natural, clear mid-range voice. Relaxed, friendly and sincere. Clean studio recording.",
+    "kitt": "A smooth, cultured American male machine voice, mid-range and precise. Confident, clever and a little theatrical. Clean studio recording.",
+    "computer": "A neutral American female computer voice. Flat, even and very clear, with no emotion at all. Clean studio recording.",
+    "ultron": "A man with a very deep, resonant, cold voice. Slow, theatrical and menacing, quietly mocking. Clean studio recording.",
+    "terminator": "A heavy American man with a deep, hard voice. Blunt and emotionless, short clipped sentences. Clean studio recording.",
+    "glados": "A cool, clear female machine voice, fairly high. Sing-song intonation, sweetly polite and openly sarcastic. Clean studio recording.",
+    "megatron": "An older man with a harsh, gravelly, booming voice. An angry commander who barks every order. Clean studio recording.",
+    "cylon": "A male machine voice in a strict monotone. Slow, even and clear, every word separate. Clean studio recording.",
+    "dalek": "A man with a shrill, harsh, strained voice. Staccato, agitated shouting, British accent. Clean studio recording.",
+    "c3po": "A fussy British man with a high, thin, proper voice. Nervous, fast and worried, very polite and dramatic. Clean studio recording.",
+    "k2so": "A British man with a fairly deep, flat voice. Blunt, dry and sarcastic, faintly bored. Clean studio recording.",
+    "optimus": "An American man with a very deep, warm, powerful voice. Noble and heroic, slow and dignified. Clean studio recording.",
+    "baymax": "A soft-spoken American man with a light, gentle, soothing voice. Very slow, calm and caring, like a kind nurse. Clean studio recording.",
+    "robocop": "An American male police officer with a firm, flat mid-low voice. Measured, formal and mechanical in rhythm. Clean studio recording.",
+    "giant": "A huge, gentle man with an extremely deep, rumbling voice. Very slow and simple, shy and kind. Clean studio recording.",
 }
+SEEDS = {"friday": 23, "glados": 11, "megatron": 11, "dalek": 11}  # voices whose first take had wrong words; others use 7
 
 
 def main(names):
@@ -44,9 +64,10 @@ def main(names):
     (TOOLS / "takes").mkdir(exist_ok=True)
     for name in names or VOICES:
         start = time.time()
-        torch.manual_seed(7)
-        text = "\n\n".join(PACKS[f"jarvis_{name}"]["lines"].values())
-        wavs, rate = model.generate_voice_design(text=text, language="English", instruct=VOICES[name], max_new_tokens=1200)
+        torch.manual_seed(SEEDS.get(name, 7))
+        pack = next(p for p in PACKS.values() if p["voice"] == f"take/{name}")
+        text = "\n\n".join([*pack["lines"].values(), *pack.get("tails", {}).values()])
+        wavs, rate = model.generate_voice_design(text=text, language="English", instruct=VOICES[name], max_new_tokens=3072)
         soundfile.write(TOOLS / "takes" / f"{name}.wav", wavs[0], rate)
         print(f"{name}: {len(wavs[0]) / rate:.0f}s of speech in {time.time() - start:.0f}s", flush=True)
 

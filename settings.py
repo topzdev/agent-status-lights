@@ -32,6 +32,25 @@ STATUSES = {
     "stopped": ("Stopped", "#323232", "You stopped it"),
     "all_done": ("All done", "#00ff00", "Every T3 thread is finished"),
 }
+# What is said after a task's name: "Happy Island is finished."
+TAILS = {
+    "input": "needs your input",
+    "needs_you": "needs your attention",
+    "approval": "needs your approval",
+    "failed": "has failed",
+    "usage_limit": "has hit the usage limit",
+    "plan_ready": "has a plan ready",
+    "guest": "has a message from a guest",
+    "offline": "is offline",
+    "reconnecting": "is reconnecting",
+    "working": "is working",
+    "connecting": "is connecting",
+    "waiting": "is waiting",
+    "completed": "is finished",
+    "stopped": "has been stopped",
+    "all_done": "is finished, and so is everything else",
+}
+CALLS = {"jarvis": ", sir", "friday": ", boss"}  # what some characters call you
 DEFAULT = {
     "paused": False,
     "volume": 100,
@@ -127,6 +146,23 @@ def quiet(now):
     return now >= q["from"] or now < q["to"]
 
 
+def tail(status, pack):
+    return TAILS[status] + CALLS.get(pack.split("_")[0], "")
+
+
+def sentence(name, status, pack):
+    return f"{name.rstrip(' .,:;!?')} {tail(status, pack)}."
+
+
+def ring(sound):
+    winsound.PlaySound(str(sound), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+
+
+def seconds(sound):
+    with wave.open(str(sound)) as src:
+        return src.getnframes() / src.getframerate()
+
+
 def play(pack, status, task=""):
     global newest
     sound, volume = PACKS / pack / f"{status}.wav", current["volume"]
@@ -142,14 +178,24 @@ def play(pack, status, task=""):
                 out.writeframes(array("h", (int(x * gain) for x in array("h", src.readframes(src.getnframes())))).tobytes())
         sound = copy
     newest = turn = object()
-    winsound.PlaySound(str(sound), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-    if task := speakable(task):
-        with wave.open(str(sound)) as src:
-            to_say.put((turn, time.monotonic() + src.getnframes() / src.getframerate() + .15, pack, task))
+    about = packs().get(pack, {})
+    if (task := speakable(task)) and about.get("group") != "Sounds" and VOICE.exists():
+        claim = threading.Lock()  # whoever takes it first, the voice or the timer, is the one that plays
+
+        def plain():
+            if turn is newest and claim.acquire(blocking=False):
+                ring(sound)
+
+        late = threading.Timer(PATIENCE, plain)  # started here, so a slow sentence ahead in the queue counts too
+        late.start()
+        to_say.put((turn, pack, status, task, sound, claim, plain, late))  # the voice says it all, so the sound waits
+    else:
+        ring(sound)
 
 
 newest = None            # marks the latest sound, so a task name never talks over a newer one
-to_say = queue.Queue()   # (turn, when the sound before it ends, pack, task name)
+to_say = queue.Queue()
+PATIENCE = 6             # seconds to wait for the voice before playing the plain sound instead
 
 
 def speakable(task):
@@ -162,30 +208,49 @@ def speakable(task):
 
 
 def say_tasks():
-    """Says each task name in its pack's voice, made while the status sound is still playing."""
+    """Says "<task> is <status>" in the pack's voice; the plain sound plays instead if the voice can't."""
     voice, count, failing = None, 0, False
+
     while True:
-        turn, start, pack, task = to_say.get()
-        if turn is not newest:
+        turn, pack, status, task, sound, claim, plain, late = to_say.get()
+        if turn is not newest or claim.locked():  # old news, or the plain sound has already played
+            late.cancel()
             continue
         count += 1
         file = Path(tempfile.gettempdir()) / f"t3_light_task{count % 2}.wav"  # Windows may still hold the last one
+        hung = None
         try:
             if voice is None or voice.poll() is not None:
                 voice = subprocess.Popen([VOICE, "-B", HERE / "make_voices.py", "--live"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
-            voice.stdin.write(json.dumps({"pack": pack, "text": task, "gain": (current["volume"] / 100) ** 2, "file": str(file)}) + "\n")
+            ending = PACKS / pack / f"tail_{status}.wav"  # a recorded "is finished" to put after the name
+            job = {"pack": pack, "status": status, "task": task, "tail": str(ending) if ending.exists() else "",
+                   "gain": (current["volume"] / 100) ** 2, "file": str(file)}
+            voice.stdin.write(json.dumps(job) + "\n")
             voice.stdin.flush()
+            hung = threading.Timer(30, voice.kill)  # a stuck voice would hold up every later one
+            hung.start()
             answer = voice.stdout.readline().strip()
-            if answer == "no voice":  # a pack of sounds, not words
-                continue
-            if answer != "ok":
+            hung.cancel()
+            if answer not in ("ok", "after", "no voice"):
                 raise RuntimeError(answer or "the voice program stopped")
-            time.sleep(max(0, start - time.monotonic()))
-            if turn is newest and time.monotonic() - start < 6:  # later than that, it is old news
-                winsound.PlaySound(str(file), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            late.cancel()
             failing = False
+            if turn is not newest or not claim.acquire(blocking=False):
+                continue
+            if answer == "ok":
+                ring(file)
+            else:  # "after": only the name could be made, so it follows the sound
+                ring(sound)
+                if answer == "after":
+                    time.sleep(seconds(sound) + .15)
+                    if turn is newest:
+                        ring(file)
         except Exception as error:
+            late.cancel()
+            if hung:
+                hung.cancel()
+            plain()
             if not failing:
                 logging.warning("task name: %s: %s", type(error).__name__, error)
             failing = True
@@ -292,6 +357,14 @@ def test():
     current = check({"quiet": {"on": True, "from": "09:00", "to": "17:00"}})
     assert [quiet(t) for t in ("08:59", "09:00", "17:00")] == [False, True, False]
     current = kept
+    assert list(TAILS) == list(STATUSES)
+    for status, want in zip(STATUSES, (
+            "needs your input", "needs your attention", "needs your approval", "has failed", "has hit the usage limit",
+            "has a plan ready", "has a message from a guest", "is offline", "is reconnecting", "is working", "is connecting",
+            "is waiting", "is finished", "has been stopped", "is finished, and so is everything else")):
+        assert sentence("Happy Island", status, "hal") == f"Happy Island {want}."
+        assert sentence("Happy Island!", status, "jarvis_daniel") == f"Happy Island {want}, sir."
+    assert sentence("A", "completed", "friday") == "A is finished, boss."
     found = packs()
     assert {i: p["voice"] for i, p in found.items() if p.get("family") == "JARVIS"} == {
         f"jarvis_{v}".rstrip("_"): v.title() or "Original"

@@ -2,7 +2,7 @@
 
 Your lights and speakers tell you what your AI coding agents are doing. When a T3 Code thread, a Claude Code session or
 a ChatGPT desktop session changes status, the lights show one colour for a moment, a sound plays, and the lights go back to how they were.
-The spoken packs can also say the name of the task.
+The spoken packs can also say the task by name: “Happy Island is finished”.
 
 Windows only. Made for one PC, so some hardware details are written in the code (see [Set up](#set-up)).
 
@@ -39,7 +39,7 @@ The app is a page served only to this PC, at http://127.0.0.1:47619. Your choice
    (matcher `^request_user_input`), Stop and Interrupt. Then approve them in ChatGPT under Settings > Hooks.
 
 To say task names or change the voices you also need the `voice/` folder and ffmpeg. The top of `make_voices.py` says how to build it,
-and the top of `design_voices.py` covers the invented JARVIS voices. Without it, everything else still works.
+and the top of `design_voices.py` covers the invented voices. Without it, everything else still works.
 
 ## Files
 
@@ -49,14 +49,17 @@ and the top of `design_voices.py` covers the invented JARVIS voices. Without it,
 | `settings.py` | Settings, sounds, spoken task names and the app's small web server |
 | `app.html` | The Agent Status Lights app |
 | `fans.py`, `openrgb.py` | The Lian Li and OpenRGB lights |
-| `packs/` | The sound packs: 15 `.wav` files and a `pack.json` each |
+| `packs/` | The sound packs: a `.wav` for each status and a `pack.json` each; `tail_` files follow a task's name |
 | `make_voices.py`, `design_voices.py` | Make the spoken packs |
 | `make_sounds.py`, `make_droid_chimes.py`, `make_chimes.py` | Make the packs without words |
 
 ## Voices
 
-The JARVIS packs share one line in the app, with a list to choose the voice (Daniel unless you pick another).
+The JARVIS packs share one line in the app, with a list to choose the voice (Daniel unless you pick another). Every other pack
+that speaks has a voice invented for its character from a written description with Qwen3-TTS VoiceDesign. Those voices can't say
+new words, so a task's name is read in a Piper voice, followed by the invented voice saying what happened. The Butler, Assistant
+and Valet JARVIS voices have no such recordings: they play their usual line, then the name.
 
 Every sound was made on this PC. No film audio was used and no actor was copied. The voices come from Piper, Kokoro and Qwen3-TTS.
-The Ultron, Baymax, GLaDOS, Optimus Prime and RoboCop packs use Piper voices with non-commercial licences, and the character names are
+The Ultron, Baymax, GLaDOS, Optimus Prime and RoboCop packs read task names with Piper voices that have non-commercial licences, and the character names are
 trademarks of their owners, so check both before sharing this publicly.
