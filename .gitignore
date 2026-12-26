@@ -1,0 +1,14 @@
+# Your own settings, made by the app
+config.json
+config.new
+config.bad.json
+*.log
+__pycache__/
+
+# Voice programs, models and raw recordings (about 6 GB). README says how to get them again.
+/voice/
+
+# Secrets never belong here
+.env*
+*.key
+*.pem

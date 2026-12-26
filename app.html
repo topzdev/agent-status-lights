@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Status Lights</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect y='4' width='16' height='8' rx='2' fill='%23181a1b'/><path d='M2 6h3v4H2z' fill='%23ff1478'/><path d='M6.500 6h3v4h-3z' fill='%23ffaa00'/><path d='M11 6h3v4h-3z' fill='%2300d84a'/></svg>">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fcfcfb, #1d1f20); --side: light-dark(#f0f1ef, #161819); --raised: light-dark(#fff, #292c2d);
+  --line: light-dark(#dfe1de, #313536); --edge: light-dark(#858a87, #7d8486);
+  --ink: light-dark(#1b1e1d, #eceeed); --soft: light-dark(#5b615e, #a3aaa7); --bad: light-dark(#b3261e, #ff9a8f);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { height: 100vh; display: grid; grid: auto auto 1fr / 212px 1fr; background: var(--page); color: var(--ink); font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; accent-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h1 { font: 600 22px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+h2 { font-size: 14px; font-weight: 600; margin: 26px 0 4px; }
+ul { list-style: none; padding: 0; }
+small, .soft { color: var(--soft); font-size: 12.5px; }
+small { display: block; }
+small span { white-space: nowrap; }
+
+/* The LED strip: your colours, or the one being tried */
+#strip { grid-column: 1 / -1; display: flex; gap: 3px; padding: 4px; background: #0e0f10; border-bottom: 1px solid var(--line); }
+#strip i { flex: 1; height: 7px; border-radius: 2px; box-shadow: inset 0 0 0 1px #ffffff2e; }
+#strip.blink i { animation: blink .7s step-end infinite; }
+@keyframes blink { 57% { filter: brightness(0); } }
+.paused #strip:not(.trying) i { opacity: .25; }
+
+aside { grid-area: 2 / 1 / 4; background: var(--side); border-right: 1px solid var(--line); padding: 18px 10px 14px; display: flex; flex-direction: column; min-width: 0; }
+aside > b { padding: 0 10px 14px; font-weight: 600; }
+nav { display: grid; gap: 2px; }
+nav button { text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 5px; }
+nav button:hover { background: var(--line); }
+nav button[aria-current] { background: var(--raised); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+#global { margin-top: auto; padding: 0 10px; }
+#global label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#saved { min-height: 18px; margin-top: 10px; }
+
+main { grid-area: 3 / 2; overflow-y: auto; padding: 20px 28px 32px; min-width: 0; scrollbar-gutter: stable; }
+section { max-width: 780px; }
+#banner { grid-area: 2 / 2; display: flex; gap: 14px; align-items: start; justify-content: space-between; max-width: 780px; margin: 14px 28px 0; padding: 9px 12px; border: 1px solid var(--bad); border-radius: 5px; color: var(--bad); }
+#banner button { border: 0; background: none; text-decoration: underline; padding: 0; }
+
+.rows > li { display: grid; align-items: center; gap: 4px 14px; min-height: 46px; padding: 4px 0; border-top: 1px solid var(--line); }
+.rows > li > :first-child { min-width: 0; }
+#status-rows > li, .heads { display: grid; grid-template-columns: 44px 1fr 40px 40px 52px; column-gap: 14px; }
+.heads { font-size: 12.5px; color: var(--soft); padding: 12px 0 4px; text-align: center; }
+.heads :first-child { grid-column: 3; }
+.setting > li { grid-template-columns: 1fr auto; min-height: 58px; }
+.button { background: var(--raised); border: 1px solid var(--line); border-bottom-color: var(--edge); border-radius: 5px; padding: 3px 12px; min-height: 29px; }
+.button:hover { border-color: var(--edge); }
+.button:active { background: var(--line); }
+
+input[type=color] { appearance: none; width: 44px; height: 26px; padding: 0; background: none; border: 1px solid var(--edge); border-radius: 5px; cursor: pointer; overflow: hidden; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; }
+[role=switch] { appearance: none; flex: none; justify-self: center; width: 38px; height: 20px; border: 1px solid var(--edge); border-radius: 10px; display: grid; align-items: center; padding: 0 3px; cursor: pointer; }
+[role=switch]::before { content: ""; width: 12px; height: 12px; border-radius: 6px; background: var(--edge); transition: translate .12s; }
+[role=switch]:checked { background: var(--ink); border-color: var(--ink); }
+[role=switch]:checked::before { background: var(--page); translate: 18px; }
+input[type=range] { width: 200px; vertical-align: middle; }
+output { display: inline-block; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+select, input[type=time] { background: var(--raised); border: 1px solid var(--line); border-bottom-color: var(--edge); border-radius: 5px; padding: 3px 8px; min-height: 29px; }
+
+.choice { display: inline-flex; border: 1px solid var(--edge); border-radius: 5px; padding: 0; }
+.choice label { position: relative; padding: 3px 11px; cursor: pointer; }
+.choice label + label { border-left: 1px solid var(--line); }
+.choice label:has(:checked) { background: var(--ink); color: var(--page); }
+.choice label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
+.choice input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+#tools { position: sticky; top: -20px; z-index: 1; background: var(--page); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 14px; padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+#sound-hint { padding-top: 10px; }
+#sound-hint:empty { display: none; }
+#packs li { grid-template-columns: 1fr auto 60px; }
+#packs label { display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; align-items: center; padding-left: 12px; cursor: pointer; }
+#packs small { grid-column: 2; }
+#packs li:has(:checked) { background: linear-gradient(var(--ink), var(--ink)) left / 3px 100% no-repeat; }
+
+.health.bad { color: var(--bad); }
+.health[title] { width: fit-content; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+#activity-rows > li { grid-template-columns: 14px 1fr auto auto; min-height: 38px; }
+#activity-rows i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--edge); }
+#activity-rows time { min-width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+#activity-hint { padding-bottom: 12px; }
+dialog { margin: auto; width: min(400px, 90vw); padding: 20px; background: var(--raised); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; }
+dialog p { margin-top: 8px; }
+dialog::backdrop { background: #0006; }
+dialog form { display: flex; justify-content: end; gap: 8px; margin-top: 18px; }
+
+@media (max-width: 700px) {
+  body { grid: auto auto auto 1fr / 100%; }
+  #banner { grid-area: 3 / 1; margin: 10px 14px 0; }
+  aside { grid-area: 2 / 1; flex-flow: row wrap; align-items: center; gap: 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  aside > b { padding: 0; }
+  #global { margin: 0 0 0 auto; padding: 0; display: flex; flex-direction: row-reverse; align-items: center; gap: 14px; }
+  #global label small { display: none; }
+  #saved { margin: 0; }
+  nav { order: 1; width: 100%; display: flex; }
+  nav button { padding: 5px 9px; white-space: nowrap; }
+  main { grid-area: 4 / 1; padding: 16px 14px 28px; scrollbar-gutter: auto; }
+  #tools { top: -16px; grid-template-columns: 1fr; gap: 3px; }
+  .choice label { padding-inline: 8px; }
+  #status-rows > li, .heads { column-gap: 9px; }
+  .stack > li { grid-template-columns: 1fr; padding-block: 9px; }
+  .stack fieldset { justify-self: start; }
+}
+@media (max-height: 600px) { #tools { position: static; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; animation: none !important; } }
+</style>
+
+<body>
+<div id="strip" aria-hidden="true"></div>
+<aside>
+  <b>Status Lights</b>
+  <nav aria-label="Sections">
+    <button data-view="statuses" aria-current="page">Statuses</button>
+    <button data-view="sounds">Sounds</button>
+    <button data-view="devices">Apps and lights</button>
+    <button data-view="behaviour">Behaviour</button>
+    <button data-view="activity">Activity</button>
+  </nav>
+  <div id="global">
+    <label><span>Pause everything<small>No lights, no sounds</small></span><input type="checkbox" role="switch" data-path="paused"></label>
+    <small id="saved"></small>
+  </div>
+</aside>
+<div id="banner" role="alert" hidden><span></span><button type="button">Dismiss</button></div>
+<main>
+  <p id="loading" class="soft">Loading your settings…</p>
+  <div id="views" hidden>
+    <section id="statuses">
+      <h1>Statuses</h1>
+      <p class="soft" id="status-hint"></p>
+      <div class="heads" aria-hidden="true"><span>Light</span><span>Sound</span></div>
+      <ul class="rows" id="status-rows"></ul>
+    </section>
+
+    <section id="sounds" hidden>
+      <h1>Sounds</h1>
+      <p class="soft">Play any pack to hear it. It is only used once you select it.</p>
+      <div id="tools">
+        <span id="for-label">Choose for</span>
+        <div><fieldset class="choice" id="scope" aria-labelledby="for-label"></fieldset></div>
+        <label for="hear">Sound to play</label>
+        <div><select id="hear"></select></div>
+        <label for="volume">Volume</label>
+        <div><input type="range" id="volume" min="0" max="100" data-path="volume"> <output for="volume"></output></div>
+      </div>
+      <p class="soft" id="sound-hint"></p>
+      <div id="packs"></div>
+    </section>
+
+    <section id="devices" hidden>
+      <h1>Apps and lights</h1>
+      <h2>Apps to listen to</h2>
+      <ul class="rows setting" id="app-rows"></ul>
+      <h2>Lights to use</h2>
+      <ul class="rows setting" id="light-rows"></ul>
+    </section>
+
+    <section id="behaviour" hidden>
+      <h1>Behaviour</h1>
+      <h2>When a status changes</h2>
+      <ul class="rows setting stack">
+        <li><label for="hold">Show the colour for<small>Then your lights go back to what they were doing</small></label>
+          <div><input type="range" id="hold" min="0.5" max="30" step="0.5" data-path="hold"> <output for="hold"></output></div></li>
+        <li><span id="style-label">Show it as</span>
+          <fieldset class="choice" aria-labelledby="style-label">
+            <label><input type="radio" name="style" value="steady" data-path="style">Steady</label>
+            <label><input type="radio" name="style" value="blink" data-path="style">Blinking</label>
+          </fieldset></li>
+      </ul>
+      <ul class="rows setting">
+        <li><label for="say-task">Say the task's name<small>After the sound, in packs that speak. Sound-only packs like Droid stay as they are</small></label><input type="checkbox" role="switch" id="say-task" data-path="say_task"></li>
+      </ul>
+      <h2>Quiet hours</h2>
+      <ul class="rows setting">
+        <li><label for="quiet">Turn sounds off every day<small>Lights still work</small></label><input type="checkbox" role="switch" id="quiet" data-path="quiet.on"></li>
+        <li><span>Between<small id="quiet-hint"></small></span>
+          <div><input type="time" aria-label="Quiet hours start" data-path="quiet.from"> and <input type="time" aria-label="Quiet hours end" data-path="quiet.to"></div></li>
+      </ul>
+      <h2>Start over</h2>
+      <ul class="rows setting">
+        <li><span>Reset to defaults<small>Puts every setting back to how it started</small></span><button type="button" class="button" id="reset">Reset…</button></li>
+      </ul>
+    </section>
+
+    <section id="activity" hidden>
+      <h1>Recent activity</h1>
+      <p class="soft" id="activity-hint"></p>
+      <ul class="rows" id="activity-rows"></ul>
+    </section>
+  </div>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h1 id="confirm-title">Reset everything?</h1>
+  <p>Your colours, sound packs, volume, timing, quiet hours, apps and lights all go back to the defaults.</p>
+  <form method="dialog"><button class="button" value="" autofocus>Cancel</button><button class="button" value="reset">Reset</button></form>
+</dialog>
+
+<script>
+const APPS = { t3: "T3 Code", claude: "Claude Code", chatgpt: "ChatGPT" };
+const LIGHTS = { strip: ["LED strip", "Govee, over Wi-Fi"], fans: ["PC fans", "Lian Li, over USB"], openrgb: ["Other RGB devices", "Anything OpenRGB controls"] };
+const T3_ONLY = ["guest", "offline", "reconnecting", "connecting", "needs_you", "all_done"];
+const NOT_CHATGPT = ["failed", "usage_limit", "plan_ready"];
+// What a light's error means: [light, pattern, plain words, whether it is nothing to worry about]
+const ERRORS = [
+  ["strip", /no \w+ reply/, "Not answering. The strip is off, or on another network."],
+  ["strip", /switched off/, "The strip is switched off, so it was left alone.", true],
+  ["strip", /100(50|51|65)|unreachable/, "This PC isn't connected to the network."],
+  ["fans", /not found/, "Fan hub not found. Check that it is plugged in."],
+  ["fans", /./, "The fan hub didn't respond. Another lighting program may be using it."],
+  ["openrgb", /10061|refused|timed out/, "OpenRGB isn't running. That's normal if you don't use it.", true],
+  ["openrgb", /too old/, "This OpenRGB is too old. Version 0.7 or newer is needed."],
+];
+const $ = id => document.getElementById(id);
+
+let state, saved, draft;       // the last answer, the settings the helper has, and those plus what isn't saved yet
+let edits = [], sending = [];  // [path, value], oldest first
+let epoch = 0, saving, timer, reachable = true, failed = false, notice = "", everSaved = false, trying;
+
+function h(tag, { path, ...props } = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  if (path) el.dataset.path = path;
+  el.append(...children);
+  return el;
+}
+const toggle = (path, label) => h("input", { type: "checkbox", role: "switch", path, ariaLabel: label });
+const get = (from, path) => path.split(".").reduce((o, key) => o[key], from);
+function apply(config, changes) {
+  config = structuredClone(config);
+  for (const [path, value] of changes) {
+    const keys = path.split("."), last = keys.pop();
+    keys.reduce((o, key) => o[key], config)[last] = structuredClone(value);
+  }
+  return config;
+}
+const labels = ids => new Intl.ListFormat("en", { type: "disjunction" }).format(ids.map(id => state.statuses[id]?.label).filter(Boolean));
+const packName = id => state.packs[id]?.name ?? id;
+
+// ---- talking to the helper
+
+async function api(path, body) {
+  const post = body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const response = await fetch("/api/" + path, { signal: AbortSignal.timeout(5000), ...post });
+  const answer = await response.json();
+  if (!response.ok) throw Object.assign(new Error(answer.error), { refused: true });
+  return answer;
+}
+
+function set(path, value) {
+  if (edits.at(-1)?.[0] === path) edits.pop();  // dragging makes many
+  edits.push([path, value]);
+  clearTimeout(timer);
+  timer = setTimeout(flush, 400);
+  render();
+}
+
+/** Saves everything not saved yet, one request at a time. False if something could not be. */
+function flush() {
+  clearTimeout(timer);
+  return saving ??= save().finally(() => { saving = null; render(); });
+}
+async function save() {
+  let fine = true;
+  while (edits.length) {
+    [sending, edits] = [edits, []];
+    epoch++;
+    render();
+    try {
+      saved = (await api("config", apply(saved, sending))).config;
+      everSaved = true;
+      if (fine) notice = "";
+    } catch (error) {
+      fine = false;
+      if (!error.refused) {
+        edits = [...sending, ...edits];
+        failed = true;
+        return false;  // poll() tries again
+      }
+      everSaved = false;
+      notice = `Not saved: ${error.message}. Your last saved settings are back.`;
+    } finally {
+      sending = [];
+      epoch++;
+    }
+    failed = false;
+    render(!fine);
+  }
+  return fine;
+}
+
+async function poll() {
+  const started = epoch;
+  let answer;
+  try { answer = await api("state"); } catch {}
+  reachable = !!answer;
+  if (answer) {
+    const first = !state, packsChanged = JSON.stringify(state?.packs) !== JSON.stringify(answer.packs);
+    state = answer;
+    if (first || (started === epoch && !saving)) saved = answer.config;  // else this answer may be older than the last save
+    if (first) build();
+    if (packsChanged) buildPacks();
+  }
+  render();
+  if (answer && failed) flush();
+  setTimeout(poll, 2000);
+}
+
+async function test(status, pack, light) {
+  if (!await flush()) return;  // the helper uses the saved colour and volume
+  try {
+    await api("test", { status, pack, light, sound: true, task: light && draft.say_task ? "Fix the login page" : "" });
+    notice = "";
+    if (light) show(draft.statuses[status].color);
+  } catch (error) {
+    notice = error.refused ? `That didn't work: ${error.message}.` : "That didn't work: the helper didn't answer.";
+  }
+  render();
+}
+
+function show(color) {
+  clearTimeout(trying);
+  $("strip").className = "trying" + (draft.style === "blink" ? " blink" : "");
+  for (const led of $("strip").children) led.style.background = color;
+  trying = setTimeout(() => { trying = null; $("strip").className = ""; render(); }, draft.hold * 1000);
+}
+
+// ---- building the page, once
+
+function build() {
+  for (const [id, { label, about }] of Object.entries(state.statuses)) {
+    const only = T3_ONLY.includes(id) ? "· T3 Code only" : NOT_CHATGPT.includes(id) ? "· not from ChatGPT" : "";
+    $("strip").append(h("i"));
+    $("hear").append(h("option", { value: id }, label));
+    $("status-rows").append(h("li", {},
+      h("input", { type: "color", path: `statuses.${id}.color`, ariaLabel: `Colour for ${label}` }),
+      h("div", {}, label, h("small", {}, about + " ", h("span", {}, only))),
+      toggle(`statuses.${id}.light`, `Light for ${label}`),
+      toggle(`statuses.${id}.sound`, `Sound for ${label}`),
+      h("button", { type: "button", className: "button", ariaLabel: `Try ${label}`, onclick: () => test(id, draft.apps.t3.pack, true) }, "Try")));
+  }
+  const notes = {
+    t3: "Reports every status",
+    claude: `Doesn't report ${labels(T3_ONLY)}`,
+    chatgpt: `Doesn't report ${labels([...NOT_CHATGPT, ...T3_ONLY])}`,
+  };
+  const scope = (value, label) => h("label", {}, h("input", { type: "radio", name: "scope", value, checked: !value, onchange: () => render() }), label);
+  $("scope").append(scope("", "All apps"));
+  for (const id of Object.keys(saved.apps)) {
+    const name = APPS[id] ?? id;
+    $("scope").append(scope(id, name));
+    $("app-rows").append(h("li", {}, h("div", {}, name, h("small", {}, notes[id] ?? "")), toggle(`apps.${id}.on`, name)));
+  }
+  for (const id of Object.keys(saved.lights)) {
+    const [name, about] = LIGHTS[id] ?? [id, ""];
+    $("light-rows").append(h("li", {}, h("div", {}, name, h("small", {}, about), h("small", { id: `health-${id}`, className: "health" })), toggle(`lights.${id}`, name)));
+  }
+  $("loading").hidden = true;
+  $("views").hidden = false;
+}
+
+function buildPacks() {
+  const groups = Object.groupBy(Object.entries(state.packs), ([, pack]) => pack.group || "Other");
+  $("packs").replaceChildren(...Object.entries(groups).flatMap(([group, packs]) => [h("h2", {}, group), h("ul", { className: "rows" }, ...packs.map(([id, pack]) =>
+    h("li", {},
+      h("label", {}, h("input", { type: "radio", name: "pack", value: id, onchange: () => scoped().forEach(app => set(`apps.${app}.pack`, id)) }),
+        packName(id), h("small", {}, pack.about ?? "")),
+      h("span", { className: "soft" }),
+      h("button", { type: "button", className: "button", ariaLabel: `Play ${packName(id)}`, onclick: () => test($("hear").value, id, false) }, "Play"))))]));
+}
+function scoped() {
+  const app = document.querySelector("[name=scope]:checked").value;
+  return app ? [app] : Object.keys(draft.apps);
+}
+
+// ---- showing the current values
+
+function text(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
+
+/** Puts the current values on the page. `force` also replaces a half-typed time. */
+function render(force) {
+  const waiting = edits.length + sending.length;
+  text($("saved"), failed ? "Not saved yet" : waiting ? "Saving…" : everSaved ? "Saved" : "");
+  const problem = !reachable ? "Can't reach the Status Lights helper. " + (waiting ? "Your changes are kept in this window and saved when it's back. " : "")
+      + "If this doesn't go away, open Status Lights again to restart it."
+    : failed ? "Your last change isn't saved yet. Trying again…" : notice;
+  text($("banner").firstChild, problem);
+  $("banner").hidden = !problem;
+  $("banner").lastChild.hidden = !reachable || failed;
+  if (!state) return;
+
+  draft = apply(saved, [...sending, ...edits]);
+  for (const el of document.querySelectorAll("[data-path]")) {
+    const value = get(draft, el.dataset.path);
+    if (el.type === "checkbox") el.checked = value;
+    else if (el.type === "radio") el.checked = el.value === value;
+    else if (el.value !== String(value) && (force || el.value || el !== document.activeElement)) el.value = value;
+  }
+  document.body.classList.toggle("paused", draft.paused);
+  if (!trying) Object.keys(state.statuses).forEach((id, i) => $("strip").children[i].style.background = draft.statuses[id].color);
+
+  const apps = Object.keys(draft.apps), using = id => apps.filter(app => draft.apps[app].pack === id);
+  const { from, to } = draft.quiet, mine = draft.apps.t3.pack;
+  text($("status-hint"), [
+    `Try shows the colour on your lights and plays the ${packName(mine)} sound${using(mine).length < apps.length ? ", the pack T3 Code uses" : ""}.`,
+    draft.paused && "Everything is paused, but Try still works.",
+    !Object.values(draft.lights).some(Boolean) && "All your lights are switched off, so you will only hear it.",
+    !draft.volume && "The volume is 0, so you won't hear it.",
+  ].filter(Boolean).join(" "));
+  text(document.querySelector("output[for=volume]"), `${draft.volume}%`);
+  text(document.querySelector("output[for=hold]"), `${draft.hold} s`);
+  text($("quiet-hint"), from === to ? "These are the same, so sounds stay on" : from > to ? "Runs past midnight" : "");
+
+  const current = new Set(scoped().map(app => draft.apps[app].pack));
+  text($("sound-hint"), [
+    apps.some(app => !state.packs[draft.apps[app].pack]) ? "A sound pack you were using is gone. Select another one for all apps."
+      : using(mine).length === apps.length ? `In use: ${packName(mine)}.`
+      : `In use: ${apps.map(app => `${packName(draft.apps[app].pack)} for ${APPS[app] ?? app}`).join(", ")}.`,
+    current.size > 1 && "Selecting a pack here gives it to all your apps.",
+    !draft.volume && "The volume is 0, so nothing will play.",
+  ].filter(Boolean).join(" "));
+  for (const pick of document.querySelectorAll("[name=pack]")) {
+    const users = using(pick.value);
+    pick.checked = current.size === 1 && current.has(pick.value);
+    text(pick.closest("li").children[1], users.length === apps.length ? "All apps" : users.map(app => APPS[app] ?? app).join(", "));
+  }
+
+  for (const id of Object.keys(draft.lights)) {
+    const [words, bad, raw] = health(id), el = $(`health-${id}`);
+    text(el, words);
+    el.classList.toggle("bad", bad);
+    if (!raw) el.removeAttribute("title");
+    else if (el.title !== raw) el.title = raw;
+  }
+
+  text($("activity-hint"), state.recent.length ? "The latest changes your apps reported, including any that were muted." : "Nothing yet. Changes show up here as your agents work.");
+  const activity = state.recent.map(({ time, app, status }) => {
+    const at = new Date(time * 1000), today = at.toDateString() === new Date().toDateString();
+    return [draft.statuses[status].color, state.statuses[status].label, APPS[app] ?? app,
+      at.toLocaleString([], { ...(!today && { day: "numeric", month: "short" }), hour: "2-digit", minute: "2-digit" })];
+  });
+  const key = JSON.stringify(activity), rows = $("activity-rows");
+  if (rows.dataset.key !== key) {
+    rows.dataset.key = key;
+    rows.replaceChildren(...activity.map(([color, label, app, at]) => {
+      const chip = h("i");
+      chip.style.background = color;
+      return h("li", {}, chip, h("span", {}, label), h("span", { className: "soft" }, app), h("time", { className: "soft" }, at));
+    }));
+  }
+}
+
+/** [plain words, whether it is a problem, the raw error if there is one] */
+function health(id) {
+  if (!draft.lights[id]) return ["Switched off here", false];
+  if (!(id in state.health)) return ["Not used yet. Press Try on any status to check it.", false];
+  const raw = state.health[id];
+  if (raw === "ok") return ["Working", false];
+  const [, , words, harmless] = ERRORS.find(([light, pattern]) => light === id && pattern.test(raw)) ?? [, , "This light didn't respond."];
+  return [words, !harmless, raw || "No details were given"];
+}
+
+// ---- events
+
+document.addEventListener("input", ({ target: el }) => {
+  if (!el.dataset.path || (el.type === "time" && !el.value)) return;  // a time is empty while half typed
+  set(el.dataset.path, el.type === "checkbox" ? el.checked : el.type === "range" ? +el.value : el.value);
+});
+document.addEventListener("focusout", ({ target: el }) => { if (el.type === "time") render(true); });
+document.querySelector("nav").onclick = ({ target }) => {
+  if (!target.dataset.view) return;
+  for (const button of document.querySelectorAll("nav button")) {
+    button.ariaCurrent = button === target ? "page" : null;
+    $(button.dataset.view).hidden = button !== target;
+  }
+  document.querySelector("main").scrollTop = 0;
+};
+$("banner").lastChild.onclick = () => { notice = ""; render(); };
+$("reset").onclick = () => { $("confirm").returnValue = ""; $("confirm").showModal(); };
+$("confirm").onclose = () => {
+  if ($("confirm").returnValue) for (const [key, value] of Object.entries(state.defaults)) set(key, value);
+};
+addEventListener("pagehide", () => {  // closed before the last change was saved
+  if (edits.length + sending.length) fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft), keepalive: true });
+});
+poll();
+</script>
+</body>
+</html>
