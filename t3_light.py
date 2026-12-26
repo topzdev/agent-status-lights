@@ -515,6 +515,8 @@ def test():
     assert openrgb.pick_mode([mode("Rainbow", 0), mode("Static", own), mode("Direct", led)]) == 2
     assert openrgb.pick_mode([mode("Rainbow", 0), mode("Static", own)]) == 1
     assert openrgb.pick_mode([mode("Static", own | saves)]) is None  # would wear out the device's memory
+    for kind, name, want in ((2, "Card", True), (0, "Board", False), (4, "Lian Li Uni Hub", False)):
+        assert openrgb.usable({"type": kind, "name": name, "modes": [mode("Direct", led)]}) == want, name
     sent = []
     sock = type("Sock", (), {"sendall": staticmethod(sent.append)})
     openrgb.show(sock, 0, {"modes": [mode("Static", own)], "colors": b""}, (1, 2, 3), True)

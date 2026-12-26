@@ -12,7 +12,7 @@ Windows only. Made for one PC, so some hardware details are written in the code 
 |---|---|---|
 | Govee LED strip | Wi-Fi | "LAN Control" must be on in the Govee app |
 | Lian Li fans | USB | Goes back to motherboard control afterwards |
-| Other RGB brands | [OpenRGB](https://openrgb.org) | Its SDK server must be running |
+| Graphics card and other RGB | [OpenRGB](https://openrgb.org) | Its SDK server must be running. Skips the motherboard (its lights can't be put back), any keyboard that saves every change to its memory, and the Lian Li hub |
 
 ## Statuses
 

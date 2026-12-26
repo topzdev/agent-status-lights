@@ -62,7 +62,7 @@ def read_mode(r):
 
 def read_device(data):
     r = Reader(data)
-    r.take("i")  # device type
+    kind = r.take("i")
     name = r.text()
     for _ in range(5):  # vendor, description, version, serial, location
         r.text()
@@ -76,7 +76,7 @@ def read_device(data):
     for _ in range(r.take("H")):  # LEDs
         r.text()
         r.take("I")
-    return {"name": name, "modes": modes, "active": active, "colors": r.colors()}
+    return {"type": kind, "name": name, "modes": modes, "active": active, "colors": r.colors()}
 
 
 def pick_mode(modes):
@@ -88,6 +88,13 @@ def pick_mode(modes):
             if modes[i]["name"].lower() == wanted:
                 return i
     return None
+
+
+def usable(device):
+    """Whether this can be lit and then put back."""
+    # The Lian Li hub is fans.py's. A motherboard (type 0) over USB can't be read, so "putting it back" turns it black.
+    # shortcut: skips every motherboard, narrow this if one turns up that reports its real colours.
+    return device["type"] != 0 and not device["name"].startswith("Lian Li") and pick_mode(device["modes"]) is not None
 
 
 def set_mode(sock, device, index, raw):
@@ -125,7 +132,7 @@ def lights():
             raise RuntimeError("this OpenRGB is too old, 0.7 or newer is needed")
         count = struct.unpack_from("<I", request(sock, 0, COUNT))[0]
         devices = {i: read_device(request(sock, i, DATA, struct.pack("<I", PROTOCOL))[4:]) for i in range(count)}
-        devices = {i: d for i, d in devices.items() if pick_mode(d["modes"]) is not None}
+        devices = {i: d for i, d in devices.items() if usable(d)}
         try:
             yield sock, devices
         finally:
