@@ -1,4 +1,4 @@
-# Govee Status Lights
+# Agent Status Lights
 
 Your lights and speakers tell you what your AI coding agents are doing. When a T3 Code thread, a Claude Code session or
 a ChatGPT desktop session changes status, the lights show one colour for a moment, a sound plays, and the lights go back to how they were.
