@@ -1,5 +1,9 @@
 """The choices made in the app: what they may be, where they are kept, and the small local web server behind the app."""
-import json, logging, os, queue, re, shutil, subprocess, tempfile, threading, time, wave, winsound
+import json, logging, os, queue, re, shutil, subprocess, tempfile, threading, time, wave
+try:
+    import winsound
+except ImportError:  # Linux containers have no Windows audio; mock mode never plays sound
+    winsound = None
 from array import array
 from collections import deque
 from datetime import datetime
@@ -361,7 +365,8 @@ def serve(flash):
         allow_reuse_address = False  # on Windows it would let a second copy start
         daemon_threads = True
 
-    server = Server(("127.0.0.1", PORT), Page)
+    bind_host = os.environ.get("AGENT_STATUS_BIND", "127.0.0.1")
+    server = Server((bind_host, PORT), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     if not mocked():
         threading.Thread(target=say_tasks, daemon=True).start()

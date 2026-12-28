@@ -71,7 +71,15 @@ python t3_light.py mock demo   # cycle every status in the log
 python t3_light.py mock open   # open the mock app
 ```
 
-Real mode is unchanged: `pythonw t3_light.py` and the app at http://127.0.0.1:47619. Unset `AGENT_STATUS_MOCK` before driving real lights. Docker is not used: this helper needs Windows USB/HID, LAN lights, the local T3 database, and Windows audio.
+Real mode is unchanged: `pythonw t3_light.py` and the app at http://127.0.0.1:47619. Unset `AGENT_STATUS_MOCK` before driving real lights.
+
+Docker runs mock mode only. It never opens USB, LAN lights, OpenRGB, speakers, or the T3 database. The settings page is published only on `127.0.0.1`:
+
+```powershell
+docker compose up --build
+```
+
+Then open http://127.0.0.1:3350. Stop with `docker compose down`.
 
 To start it with Windows, press <kbd>Win</kbd>+<kbd>R</kbd>, open `shell:startup` and add a shortcut to
 `pythonw.exe` with the full path of `t3_light.py` as its argument.

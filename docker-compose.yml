@@ -1,0 +1,10 @@
+# Mock helper only. Host port is loopback; the process never talks to real lights.
+services:
+  mock:
+    build: .
+    environment:
+      AGENT_STATUS_MOCK: "1"
+      AGENT_STATUS_BIND: "0.0.0.0"
+    ports:
+      - "127.0.0.1:3350:3350"
+    restart: "no"

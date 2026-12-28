@@ -9,9 +9,11 @@ from ctypes import wintypes
 HUB = "vid_0cf2&pid_a102"
 REPORT = 353  # the hub's output report size; Windows rejects shorter writes
 
-hid = ctypes.WinDLL("hid")
-setup = ctypes.WinDLL("setupapi", use_last_error=True)
-kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+hid = setup = kernel = None
+if os.name == "nt":
+    hid = ctypes.WinDLL("hid")
+    setup = ctypes.WinDLL("setupapi", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 
 
 class Guid(ctypes.Structure):
@@ -26,14 +28,15 @@ class Detail(ctypes.Structure):
     _fields_ = [("size", wintypes.DWORD), ("path", wintypes.WCHAR * 512)]
 
 
-setup.SetupDiGetClassDevsW.restype = ctypes.c_void_p
-setup.SetupDiEnumDeviceInterfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
-setup.SetupDiGetDeviceInterfaceDetailW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
-setup.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
-kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
-kernel.CreateFileW.restype = ctypes.c_void_p
-kernel.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
-kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+if setup is not None and kernel is not None:
+    setup.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+    setup.SetupDiEnumDeviceInterfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+    setup.SetupDiGetDeviceInterfaceDetailW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    setup.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    kernel.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
 
 
 def mocked():
@@ -41,7 +44,7 @@ def mocked():
 
 
 def find_hub():
-    if mocked():
+    if mocked() or hid is None:
         raise RuntimeError("mock: fan hub not opened")
     guid = Guid()
     hid.HidD_GetHidGuid(ctypes.byref(guid))

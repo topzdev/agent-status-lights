@@ -1,0 +1,12 @@
+.git
+__pycache__
+*.pyc
+*.log
+config.json
+config.new
+config.bad.json
+voice
+.env
+.env.*
+*.key
+*.pem
