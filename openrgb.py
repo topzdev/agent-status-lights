@@ -3,10 +3,16 @@
 Needs OpenRGB running with its SDK server started (https://openrgb.org).
 openrgb.py     list the lights it can use, and flash them blue
 """
-import socket, struct, time
+import logging, os, socket, struct, time
 from contextlib import contextmanager
 
 ADDRESS = ("127.0.0.1", 6742)
+
+
+def mocked():
+    return os.environ.get("AGENT_STATUS_MOCK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 PROTOCOL = 3  # the oldest version with mode brightness; newer servers still speak it
 COUNT, DATA, VERSION, NAME, LEDS, MODE = 0, 1, 40, 50, 1050, 1101
 BRIGHTNESS, PER_LED, OWN_COLORS, AUTO_SAVE = 1 << 4, 1 << 5, 1 << 6, 1 << 9  # mode flags
@@ -125,6 +131,8 @@ def show(sock, device, info, rgb, switch):
 @contextmanager
 def lights():
     """The usable devices as they are now; whatever happens inside, they are put back afterwards."""
+    if mocked():
+        raise RuntimeError("mock: OpenRGB not opened")
     with socket.create_connection(ADDRESS, timeout=3) as sock:
         send(sock, 0, NAME, b"T3 status light\0")
         version = struct.unpack("<I", request(sock, 0, VERSION, struct.pack("<I", PROTOCOL)))[0]
@@ -147,6 +155,9 @@ def lights():
 
 def flash(frames):
     """frames: (colour, seconds) pairs."""
+    if mocked():
+        logging.info("mock openrgb: %s", frames)
+        return
     with lights() as (sock, devices):
         for n, (rgb, seconds) in enumerate(frames):
             for i, d in devices.items():
@@ -155,6 +166,10 @@ def flash(frames):
 
 
 if __name__ == "__main__":
+    if mocked() or "--mock" in __import__("sys").argv:
+        os.environ["AGENT_STATUS_MOCK"] = "1"
+        print("mock: OpenRGB not opened")
+        raise SystemExit(0)
     with lights() as (_, found):
         print([d["name"] for d in found.values()] or "connected, but OpenRGB has no usable lights")
     flash([((0, 0, 255), .35), ((0, 0, 0), .2)] * 3)

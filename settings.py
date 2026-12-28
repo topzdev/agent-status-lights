@@ -1,5 +1,5 @@
 """The choices made in the app: what they may be, where they are kept, and the small local web server behind the app."""
-import json, logging, queue, re, shutil, subprocess, tempfile, threading, time, wave, winsound
+import json, logging, os, queue, re, shutil, subprocess, tempfile, threading, time, wave, winsound
 from array import array
 from collections import deque
 from datetime import datetime
@@ -13,6 +13,21 @@ QUIETER = Path(tempfile.gettempdir()) / "t3_light_volume"
 VOICE = HERE / "voice/venv/Scripts/python.exe"  # what make_voices.py needs to speak
 PORT = 47619
 ADDRESS = f"127.0.0.1:{PORT}"
+MOCK_PORT = 3350  # mock UI only; never share the real helper's port
+MOCK = False
+
+
+def mocked():
+    return MOCK or os.environ.get("AGENT_STATUS_MOCK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def enable_mock():
+    """Log intended lights and sounds, skip device I/O, and serve the app on 127.0.0.1:3350."""
+    global MOCK, PORT, ADDRESS
+    MOCK = True
+    os.environ["AGENT_STATUS_MOCK"] = "1"
+    PORT = MOCK_PORT
+    ADDRESS = f"127.0.0.1:{PORT}"
 
 # Most important first: when several T3 threads change at once, only the first of these is shown.
 STATUSES = {
@@ -155,6 +170,9 @@ def sentence(name, status, pack):
 
 
 def ring(sound):
+    if mocked():
+        logging.info("mock sound: %s", Path(sound).name)
+        return
     winsound.PlaySound(str(sound), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
 
 
@@ -166,6 +184,9 @@ def seconds(sound):
 def play(pack, status, task=""):
     global newest, pending
     sound, volume = PACKS / pack / f"{status}.wav", current["volume"]
+    if mocked():
+        logging.info("mock play: pack=%s status=%s task=%s file=%s", pack, status, task or "", sound.name)
+        return
     if not volume or not sound.exists():
         return
     if volume < 100:  # Windows has no volume for these, so play a quieter copy
@@ -342,7 +363,9 @@ def serve(flash):
 
     server = Server(("127.0.0.1", PORT), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=say_tasks, daemon=True).start()
+    if not mocked():
+        threading.Thread(target=say_tasks, daemon=True).start()
+    return server
 
 
 def test():

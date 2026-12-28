@@ -3,7 +3,7 @@
 fans.py     cycle a few colours to check it works
 Protocol from OpenRGB's LianLiUniHubSLInfinityController and uni-sync.
 """
-import ctypes, time
+import ctypes, logging, os, time
 from ctypes import wintypes
 
 HUB = "vid_0cf2&pid_a102"
@@ -36,7 +36,13 @@ kernel.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p, wintypes.DWORD, c
 kernel.CloseHandle.argtypes = [ctypes.c_void_p]
 
 
+def mocked():
+    return os.environ.get("AGENT_STATUS_MOCK", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def find_hub():
+    if mocked():
+        raise RuntimeError("mock: fan hub not opened")
     guid = Guid()
     hid.HidD_GetHidGuid(ctypes.byref(guid))
     devices = setup.SetupDiGetClassDevsW(ctypes.byref(guid), None, None, 0x12)  # present + interface
@@ -54,6 +60,9 @@ def find_hub():
 
 
 def send(*reports):
+    if mocked():
+        logging.info("mock fans: skip USB write (%s reports)", len(reports))
+        return
     handle = kernel.CreateFileW(find_hub(), 0xC0000000, 3, None, 3, 0, None)  # shared with L-Connect
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -82,6 +91,10 @@ def set_fans(rgb):
 
 
 if __name__ == "__main__":
+    if mocked() or "--mock" in __import__("sys").argv:
+        os.environ["AGENT_STATUS_MOCK"] = "1"
+        print("mock: fan hub not opened")
+        raise SystemExit(0)
     follow_motherboard(False)
     for name, rgb in {"pink": (255, 20, 120), "yellow": (255, 170, 0), "red": (255, 0, 0),
                       "green": (0, 255, 0), "blue": (0, 0, 255)}.items():

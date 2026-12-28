@@ -8,8 +8,9 @@ t3_light.py hook APP what those hooks call: passes the status to the copy runnin
 t3_light.py open     open the app where colours, sounds and behaviour are set
 t3_light.py demo     show and play every status once
 t3_light.py test     self-check of the status rules
+t3_light.py mock     run in mock mode: log lights and sounds, no device I/O, app on 127.0.0.1:3350
 """
-import base64, json, logging, os, queue, select, socket, sqlite3, subprocess, sys, tempfile, threading, time, webbrowser
+import base64, json, logging, os, queue, select, socket, sqlite3, subprocess, sys, tempfile, threading, time, urllib.request, webbrowser
 from contextlib import closing
 from datetime import datetime, timezone
 from functools import reduce
@@ -19,7 +20,7 @@ from pathlib import Path
 import fans
 import openrgb
 import settings
-from settings import PORT, STATUSES
+from settings import STATUSES
 
 HERE = Path(__file__).parent
 T3 = Path.home() / ".t3/userdata"
@@ -168,6 +169,9 @@ def app_running():
 
 
 def send(sock, address, cmd, data):
+    if settings.mocked():
+        logging.info("mock strip: skip UDP %s to %s", cmd, address)
+        return
     sock.sendto(json.dumps({"msg": {"cmd": cmd, "data": data}}).encode(), address)
 
 
@@ -189,6 +193,8 @@ def ask(sock, address, cmd, data, accept):
 def find_strip():
     """(a socket that reaches the strip, the strip's IP). Asks on every network adapter, because Windows
     may prefer a virtual one (WSL, Hyper-V) that the strip is not on."""
+    if settings.mocked():
+        raise RuntimeError("mock: strip not scanned")
     socks, found = [], None
     try:
         for me in socket.gethostbyname_ex(socket.gethostname())[2]:
@@ -216,6 +222,9 @@ def find_strip():
 
 
 def flash_strip(frames):
+    if settings.mocked():
+        logging.info("mock strip: %s", frames)
+        return
     sock, ip = find_strip()
     with sock:
         if not ask(sock, (ip, 4003), "devStatus", {}, lambda d: True)["onOff"]:
@@ -238,6 +247,9 @@ def flash_strip(frames):
 
 
 def flash_fans(frames):
+    if settings.mocked():
+        logging.info("mock fans: %s", frames)
+        return
     try:
         fans.follow_motherboard(False)
         for rgb, seconds in frames:
@@ -270,7 +282,17 @@ def drive(name, flash, jobs):
             failing = True
 
 
+def mock_flash(name):
+    def flash(frames):
+        logging.info("mock %s: %s", name, frames)
+        settings.health[name] = "ok"
+    return flash
+
+
 def start_lights():
+    if settings.mocked():
+        flashes = {name: mock_flash(name) for name in LIGHTS}
+        return lambda status: [flashes[name](settings.frames(status)) for name in flashes if settings.current["lights"][name]]
     queues = {}
     for name, flash in LIGHTS.items():
         queues[name] = queue.Queue()
@@ -320,7 +342,7 @@ def hook(app):
     status = hook_status(event)
     if status:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.sendto(f"{app} {status} {session_title(app, event)[:200]}".encode(), ("127.0.0.1", PORT))
+            sock.sendto(f"{app} {status} {session_title(app, event)[:200]}".encode(), ("127.0.0.1", settings.PORT))
 
 
 def listen(sock, flash):
@@ -336,8 +358,12 @@ def listen(sock, flash):
 
 def run(flash):
     inbox = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    inbox.bind(("127.0.0.1", PORT))
+    inbox.bind(("127.0.0.1", settings.PORT))
     threading.Thread(target=listen, args=(inbox, flash), daemon=True).start()
+    if settings.mocked():
+        logging.info("mock: not watching T3, not touching lights or speakers")
+        while True:
+            time.sleep(1)
     try:
         fans.follow_motherboard(True)  # in case an earlier copy was cut off mid-flash
     except (OSError, RuntimeError):
@@ -379,16 +405,18 @@ def demo():
     logging.basicConfig(level=logging.INFO, format="   %(message)s")
     settings.load()
     flash = start_lights()
+    pause = 0.05 if settings.mocked() else settings.current["hold"] + 1
     for status in STATUSES:
         settings.announce("t3", status, flash)
-        time.sleep(settings.current["hold"] + 1)
+        time.sleep(pause)
 
 
 def open_app():
     try:
-        socket.create_connection(("127.0.0.1", PORT), timeout=1).close()
+        socket.create_connection(("127.0.0.1", settings.PORT), timeout=1).close()
     except OSError:  # the helper is not running
-        subprocess.Popen([Path(sys.executable).with_name("pythonw.exe"), __file__])
+        starter = [sys.executable, __file__, "mock"] if settings.mocked() else [Path(sys.executable).with_name("pythonw.exe"), __file__]
+        subprocess.Popen(starter)
         time.sleep(2)
     url = f"http://{settings.ADDRESS}/"
     edge = Path(os.environ["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe")
@@ -523,17 +551,58 @@ def test():
     back = openrgb.read_mode(openrgb.Reader(sent[0][16 + 8:]))
     assert (len(sent), back["name"], back["colors"], back["fields"][9], back["fields"][11]) == (1, "Static", bytes((1, 2, 3, 0)), 100, 2)
     missing = settings.test()
+
+    settings.enable_mock()
+    assert settings.PORT == 3350 and settings.ADDRESS == "127.0.0.1:3350"
+    flash_strip([((0, 0, 255), 0)])
+    flash_fans([((0, 0, 255), 0)])
+    openrgb.flash([((0, 0, 255), 0)])
+    fans.follow_motherboard(True)
+    settings.ring(HERE / "packs/droid/working.wav")
+    settings.play("droid", "working")
+    settings.load()
+    seen = []
+    def remember(status):
+        seen.append(status)
+        settings.health["strip"] = "ok"
+    server = settings.serve(remember)
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:3350/api/state", timeout=3) as resp:
+            state = json.loads(resp.read())
+        assert "config" in state and "packs" in state
+        body = json.dumps({"status": "working", "pack": "droid", "light": True, "sound": True}).encode()
+        req = urllib.request.Request("http://127.0.0.1:3350/api/test", data=body,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            assert resp.status == 200
+        assert seen == ["working"]
+        assert server.server_address == ("127.0.0.1", 3350)
+    finally:
+        server.shutdown()
+        server.server_close()
+
     print("ok", f"(no sound for {missing})" if missing else "")
 
 
-if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "run"
+def cli(argv):
+    args = list(argv)
+    mock = False
+    if "--mock" in args:
+        mock = True
+        args = [a for a in args if a != "--mock"]
+    if args and args[0] == "mock":
+        mock = True
+        args = args[1:]
+    if mock or (args and args[0] == "test"):
+        settings.enable_mock()
+    mode = args[0] if args else "run"
+    rest = args[1:]
     if mode == "test":
         test()
     elif mode == "demo":
         demo()
     elif mode == "hook":
-        hook(sys.argv[2] if len(sys.argv) > 2 else "claude")
+        hook(rest[0] if rest else "claude")
     elif mode == "open":
         open_app()
     else:
@@ -542,7 +611,14 @@ if __name__ == "__main__":
             settings.serve(flash)  # its port is held while running, so only one copy drives the lights
         except OSError:
             sys.exit("already running")
-        logging.basicConfig(filename=HERE / "t3_light.log", filemode="w", level=logging.INFO,
-                            format="%(asctime)s %(message)s")
+        if settings.mocked():
+            logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+        else:
+            logging.basicConfig(filename=HERE / "t3_light.log", filemode="w", level=logging.INFO,
+                                format="%(asctime)s %(message)s")
         settings.load()
         run(flash)
+
+
+if __name__ == "__main__":
+    cli(sys.argv[1:])

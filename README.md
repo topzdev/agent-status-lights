@@ -59,6 +59,20 @@ python t3_light.py demo     # show and play every status once
 pythonw t3_light.py         # run it in the background
 ```
 
+### Mock mode (no lights, no speakers)
+
+Use this to try the helper without touching hardware. It logs the colour and sound it would have used, and serves the app only at http://127.0.0.1:3350.
+
+```powershell
+$env:AGENT_STATUS_MOCK = "1"   # or pass mock / --mock
+python t3_light.py test
+python t3_light.py mock        # helper in the foreground
+python t3_light.py mock demo   # cycle every status in the log
+python t3_light.py mock open   # open the mock app
+```
+
+Real mode is unchanged: `pythonw t3_light.py` and the app at http://127.0.0.1:47619. Unset `AGENT_STATUS_MOCK` before driving real lights. Docker is not used: this helper needs Windows USB/HID, LAN lights, the local T3 database, and Windows audio.
+
 To start it with Windows, press <kbd>Win</kbd>+<kbd>R</kbd>, open `shell:startup` and add a shortcut to
 `pythonw.exe` with the full path of `t3_light.py` as its argument.
 
@@ -145,7 +159,7 @@ pythonw t3_light.py open
 ```
 
 It sets the colours, sounds, blink or steady, how long a colour stays, quiet hours, and which lights and agents are on.
-It is a page served only to this PC, at http://127.0.0.1:47619. Your choices are kept in `config.json`, which is not in git.
+It is a page served only to this PC, at http://127.0.0.1:47619 (or http://127.0.0.1:3350 in mock mode). Your choices are kept in `config.json`, which is not in git.
 
 ## Sounds and voices
 
